@@ -1,0 +1,22 @@
+<div id="disaster-type-wrap" class="control-group" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <label for="disaster-type-select" class="control-label">Hazard Category</label>
+  <select
+    id="disaster-type-select"
+    name="disaster_type"
+    class="select-field"
+    hx-get="/partials/dashboard"
+    hx-include="#controls-form, #sort-select"
+    hx-target="#dashboard-stage"
+    hx-swap="innerHTML"
+    hx-indicator="#chart-loading"
+  >
+    <option value="All" {% if disaster_type == 'All' %}selected{% endif %}>
+      All Disaster Types
+    </option>
+    {% for t in available_types %}
+    <option value="{{ t }}" {% if t == disaster_type %}selected{% endif %}>
+      {{ t }}
+    </option>
+    {% endfor %}
+  </select>
+</div>

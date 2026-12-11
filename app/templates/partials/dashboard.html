@@ -1,0 +1,433 @@
+{# Out-of-band updates triggered on HTMX swaps #}
+{% if oob %}
+<a
+  id="top-download-btn"
+  href="{{ download_url }}"
+  download
+  class="btn-primary"
+  title="Download 300 DPI PNG graphic for {{ selected_country }}"
+  hx-swap-oob="true"
+>
+  Download PNG
+</a>
+
+{% include "partials/hazard_select.html" %}
+
+<div id="featured-countries" class="quick-row" hx-swap-oob="true">
+  {% for name in featured_countries %}
+  <button
+    type="button"
+    class="quick-chip {% if name == selected_country %}is-active{% endif %}"
+    hx-get="/partials/dashboard"
+    hx-vals='{{ {"country": name, "reset_hazard": "true", "sync_country": "true"} | tojson }}'
+    hx-include="#controls-form [name='scale'], #controls-form [name='chart_type'], #controls-form [name='show_trend'], #sort-select"
+    hx-target="#dashboard-stage"
+    hx-swap="innerHTML"
+    hx-indicator="#chart-loading"
+  >
+    {{ name }}
+  </button>
+  {% endfor %}
+</div>
+
+{% if sync_country %}
+<div id="country-select-wrap" hx-swap-oob="true">
+  <select
+    id="country-select"
+    name="country"
+    class="select-field select-field-lg"
+    hx-get="/partials/dashboard?reset_hazard=true"
+    hx-target="#dashboard-stage"
+    hx-swap="innerHTML"
+    hx-include="#controls-form, #sort-select"
+    hx-indicator="#chart-loading"
+  >
+    {% for c in countries %}
+    <option value="{{ c.name }}" {% if c.name == selected_country %}selected{% endif %}>
+      {{ c.name }} ({{ c.total_killed | fmt_int }} killed)
+    </option>
+    {% endfor %}
+  </select>
+</div>
+{% endif %}
+
+{% if sync_provenance %}
+  {% include "partials/provenance.html" %}
+  <div id="header-meta" class="meta-line" hx-swap-oob="true">
+    <span class="mono">{{ health.total_records | fmt_int }} records in memory</span>
+    <span aria-hidden="true">·</span>
+    <span class="mono">{{ health.country_count }} countries</span>
+    <span aria-hidden="true">·</span>
+    <span class="mono">{{ health.year_range[0] }}–{{ health.year_range[1] }}</span>
+    <span aria-hidden="true">·</span>
+    <span>
+      Source:
+      <a href="{{ health.source_url }}" target="_blank" rel="noreferrer">
+        botanyhelp/Remdata
+      </a>
+    </span>
+  </div>
+{% endif %}
+{% endif %}
+
+<!-- Main Rendered Matplotlib / Seaborn / Pillow Graphic -->
+<section class="panel chart-card">
+  <div class="chart-card-header">
+    <div>
+      <h2 class="chart-title">{{ selected_country }}</h2>
+      <p class="chart-subtitle">
+        <span>
+          {% if scale == 'log10' %}log₁₀(Killed) per year{% else %}Killed per year{% endif %}
+        </span>
+        <span aria-hidden="true"> · </span>
+        <span>
+          {% if disaster_type == 'All' %}All hazard types{% else %}{{ disaster_type }}{% endif %}
+        </span>
+        <span aria-hidden="true"> · </span>
+        <span style="text-transform: capitalize;">{{ chart_type }} plot</span>
+      </p>
+    </div>
+
+    <a
+      href="{{ fullsize_url }}"
+      target="_blank"
+      rel="noreferrer"
+      class="btn-secondary"
+      title="Open 300 DPI PNG in full resolution"
+    >
+      Open Full Size (300 DPI)
+    </a>
+  </div>
+
+  <div class="chart-viewport">
+    <div id="chart-loading" class="chart-loading-overlay htmx-indicator" role="status" aria-live="polite">
+      <div class="loading-box">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Rendering Matplotlib graphic...</span>
+      </div>
+    </div>
+
+    <img
+      src="{{ chart_url }}"
+      alt="Annual disaster fatalities graphic for {{ selected_country }} ({{ scale }} scale, {{ chart_type }} plot)"
+      class="chart-img"
+      referrerpolicy="no-referrer"
+    />
+  </div>
+</section>
+
+<!-- 4-Column Empirical KPI Strip -->
+{% if analytics %}
+{% set s = analytics.summary %}
+<section class="kpi-grid" aria-label="Country summary statistics">
+  <div class="panel kpi-card">
+    <div class="kpi-label">Total Fatalities</div>
+    <div class="kpi-value-row">
+      <span class="mono kpi-value">{{ s.total_killed | fmt_int }}</span>
+      <span class="mono kpi-unit">killed</span>
+    </div>
+    <div class="mono kpi-sub">
+      {% if total_log10 %}log₁₀ = {{ total_log10 }}{% else %}No fatalities recorded{% endif %}
+    </div>
+  </div>
+
+  <div class="panel kpi-card">
+    <div class="kpi-label">Peak Fatality Year</div>
+    <div class="kpi-value-row">
+      <span class="mono kpi-value">{{ s.peak_year if s.peak_year else 'None' }}</span>
+      {% if s.peak_year %}<span class="mono kpi-unit kpi-unit-peak">max</span>{% endif %}
+    </div>
+    <div class="mono kpi-sub">
+      {% if s.peak_year %}{{ s.peak_killed | fmt_int }} killed{% else %}0 peak deaths{% endif %}
+    </div>
+  </div>
+
+  <div class="panel kpi-card">
+    <div class="kpi-label">Active Fatal Years</div>
+    <div class="kpi-value-row">
+      <span class="mono kpi-value">{{ s.years_with_fatalities }}</span>
+      <span class="mono kpi-unit">/ {{ s.years_with_events }} yrs</span>
+    </div>
+    <div class="mono kpi-sub">
+      {% if s.min_year and s.max_year %}{{ s.min_year }}–{{ s.max_year }} span{% else %}No span{% endif %}
+    </div>
+  </div>
+
+  <div class="panel kpi-card">
+    <div class="kpi-label">Median Fatal Year</div>
+    <div class="kpi-value-row">
+      <span class="mono kpi-value">{{ s.median_annual_killed | fmt_int }}</span>
+      <span class="mono kpi-unit">killed/yr</span>
+    </div>
+    <div class="mono kpi-sub">{{ s.total_events | fmt_int }} recorded events</div>
+  </div>
+</section>
+
+<hr class="section-divider" />
+
+<!-- Annual Fatality Table -->
+<section id="annual-data" class="anchor-section">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">Annual Fatality Series</h2>
+      <p class="section-desc">
+        Year-by-year totals and base-10 logarithms for <strong>{{ selected_country }}</strong>
+      </p>
+    </div>
+
+    <div class="toolbar-inline">
+      <label for="sort-select" class="sr-only">Sort annual table</label>
+      <select
+        id="sort-select"
+        name="sort"
+        class="select-field"
+        style="width: auto; height: 38px; font-size: 0.75rem; font-weight: 500;"
+        hx-get="/partials/dashboard"
+        hx-include="#controls-form"
+        hx-target="#dashboard-stage"
+        hx-swap="innerHTML"
+        hx-indicator="#chart-loading"
+      >
+        <option value="year_desc" {% if sort == 'year_desc' %}selected{% endif %}>
+          Newest Year First
+        </option>
+        <option value="year_asc" {% if sort == 'year_asc' %}selected{% endif %}>
+          Oldest Year First
+        </option>
+        <option value="killed_desc" {% if sort == 'killed_desc' %}selected{% endif %}>
+          Highest Killed First
+        </option>
+      </select>
+
+      <a href="{{ csv_url }}" download class="btn-secondary">Export CSV</a>
+    </div>
+  </div>
+
+  <div class="panel" style="overflow: hidden;">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Year</th>
+            <th class="text-right">Events</th>
+            <th class="text-right">Killed</th>
+            <th class="text-right">log₁₀(Killed)</th>
+            <th>Primary Hazard</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if sorted_series %}
+            {% for row in sorted_series %}
+            <tr>
+              <td class="mono cell-strong">{{ row.year }}</td>
+              <td class="mono text-right">{{ row.event_count | fmt_int }}</td>
+              <td class="mono text-right cell-strong">{{ row.killed | fmt_int }}</td>
+              <td class="mono text-right">{{ row.log10_killed | fmt_log10 }}</td>
+              <td>{{ row.dominant_type }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="5" style="text-align: center; padding: 2rem; color: #64748b;">
+                No matching annual records for the selected filter.
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider" />
+
+<!-- Deadliest Recorded Events + Hazard Breakdown -->
+<section id="major-events" class="anchor-section">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">Deadliest Recorded Events</h2>
+      <p class="section-desc">
+        Top historical records ranked by reported fatalities in <strong>{{ selected_country }}</strong>
+      </p>
+    </div>
+  </div>
+
+  <div class="events-layout">
+    <div class="panel" style="overflow: hidden;">
+      <div class="table-scroll" style="max-height: 420px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Start Date</th>
+              <th>Hazard Type</th>
+              <th>Location / Name</th>
+              <th class="text-right">Killed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if analytics.top_events %}
+              {% for ev in analytics.top_events %}
+              <tr>
+                <td class="mono" style="font-size: 0.75rem; white-space: nowrap;">
+                  {{ ev.start_date }}
+                </td>
+                <td>
+                  <div class="cell-strong">{{ ev.type }}</div>
+                  {% if ev.sub_type and ev.sub_type != ev.type %}
+                  <div class="cell-sub">{{ ev.sub_type }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="cell-truncate" title="{{ ev.location or ev.name or '—' }}">
+                    {{ ev.location or ev.name or '—' }}
+                  </div>
+                  {% if ev.name and ev.location %}
+                  <div class="cell-sub cell-truncate" title="{{ ev.name }}">{{ ev.name }}</div>
+                  {% endif %}
+                </td>
+                <td class="mono text-right cell-strong" style="white-space: nowrap;">
+                  {{ ev.killed | fmt_int }}
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="4" style="text-align: center; padding: 2rem; color: #64748b;">
+                  No recorded events available.
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel breakdown-card">
+      <h3 style="font-size: 0.9rem; font-weight: 600;">Fatalities by Hazard</h3>
+      <p class="control-hint" style="margin-top: 0.2rem;">Distribution across disaster categories</p>
+
+      <div class="breakdown-list">
+        {% if analytics.disaster_breakdown %}
+          {% set denom = s.total_killed if s.total_killed > 0 else 1 %}
+          {% for item in analytics.disaster_breakdown[:8] %}
+          {% set pct = (item.killed / denom * 100.0) if s.total_killed > 0 else 0.0 %}
+          {% set bar_w = pct if pct >= 2.0 else (2.0 if item.killed > 0 else 0.0) %}
+          <div class="breakdown-item">
+            <div class="breakdown-top">
+              <span class="breakdown-name">{{ item.type }}</span>
+              <span class="mono">{{ item.killed | fmt_int }}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: {{ '%.1f' % bar_w }}%;"></div>
+            </div>
+            <div class="mono breakdown-foot">
+              <span>{{ item.events }} events</span>
+              <span>{{ '%.1f' % pct }}%</span>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p class="control-hint">No breakdown available.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider" />
+
+<!-- FastAPI & Cloud Run Deployment Reference -->
+<section id="cloud-run" class="anchor-section">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title">FastAPI Routes &amp; Single-Container Cloud Run</h2>
+      <p class="section-desc">
+        Pure Python FastAPI + Uvicorn server with Jinja2 templates and HTMX — zero Node.js runtime or JS build step.
+      </p>
+    </div>
+  </div>
+
+  <div class="two-col-grid">
+    <div class="panel info-card">
+      <div class="control-header">
+        <h3 style="font-size: 0.9rem; font-weight: 600;">Live FastAPI Endpoints</h3>
+        <a
+          href="/docs"
+          target="_blank"
+          rel="noreferrer"
+          style="font-size: 0.75rem; font-weight: 600; color: #1d4ed8;"
+        >
+          Open Swagger UI →
+        </a>
+      </div>
+
+      <div class="route-list">
+        <div class="route-row">
+          <div>
+            <span class="mono route-method">GET</span>
+            <a href="{{ chart_url }}" target="_blank" rel="noreferrer" class="mono route-link">
+              {{ chart_url }}
+            </a>
+          </div>
+          <span style="color: #64748b; flex-shrink: 0;">PNG Graphic</span>
+        </div>
+
+        <div class="route-row">
+          <div>
+            <span class="mono route-method">GET</span>
+            <a href="/api/countries" target="_blank" rel="noreferrer" class="mono route-link">
+              /api/countries
+            </a>
+          </div>
+          <span style="color: #64748b; flex-shrink: 0;">{{ health.country_count }} Countries</span>
+        </div>
+
+        <div class="route-row">
+          <div>
+            <span class="mono route-method">GET</span>
+            <a
+              href="/api/country/{{ selected_country | urlencode }}"
+              target="_blank"
+              rel="noreferrer"
+              class="mono route-link"
+            >
+              /api/country/{{ selected_country }}
+            </a>
+          </div>
+          <span style="color: #64748b; flex-shrink: 0;">Annual JSON</span>
+        </div>
+
+        <div class="route-row">
+          <div>
+            <span class="mono route-method">GET</span>
+            <a href="/api/health" target="_blank" rel="noreferrer" class="mono route-link">
+              /api/health
+            </a>
+          </div>
+          <span style="color: #64748b; flex-shrink: 0;">Memory Status</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel info-card">
+      <h3 style="font-size: 0.9rem; font-weight: 600;">Deploy Single Container to GCP Cloud Run</h3>
+
+      <div>
+        <div class="control-hint">Deploy directly from source (single Python container):</div>
+        <pre class="mono code-block"><code>gcloud run deploy remdat-atlas \
+  --source . \
+  --region us-central1 \
+  --memory 1Gi \
+  --cpu 1 \
+  --allow-unauthenticated</code></pre>
+      </div>
+
+      <div>
+        <div class="control-hint">Run locally with Docker:</div>
+        <pre class="mono code-block"><code>docker build -t remdat-atlas .
+docker run --rm -p 8080:8080 remdat-atlas</code></pre>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}

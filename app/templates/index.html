@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Remdat Atlas — Annual Disaster Fatalities by Country</title>
+    <meta
+      name="description"
+      content="FastAPI and HTMX web application visualizing annual disaster fatalities and log10(Killed) per country from Remdat.json using Matplotlib, Seaborn, and Pillow."
+    />
+    <meta property="og:title" content="Remdat Atlas — Annual Disaster Fatalities by Country" />
+    <meta
+      property="og:description"
+      content="FastAPI and HTMX web application visualizing annual disaster fatalities and log10(Killed) per country from Remdat.json."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="/static/htmx.min.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="#chart-studio" class="brand">Remdat Atlas</a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#chart-studio">Chart Studio</a>
+          <a href="#annual-data">Annual Data</a>
+          <a href="#major-events">Major Events</a>
+          <a href="#cloud-run">Cloud Run</a>
+        </nav>
+
+        <a
+          id="top-download-btn"
+          href="{{ download_url }}"
+          download
+          class="btn-primary"
+          title="Download 300 DPI PNG graphic for {{ selected_country }}"
+        >
+          Download PNG
+        </a>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <section id="chart-studio" class="anchor-section">
+        <div class="page-intro">
+          <h1 class="page-title">Historical Disaster Fatalities by Country</h1>
+          <p class="page-lead">
+            Select any country from the in-memory <span class="mono">Remdat.json</span> dataset to
+            render annual fatality graphics in linear or <span class="mono">log₁₀(Killed)</span>
+            scale directly from Python FastAPI with Matplotlib, Seaborn, Pillow, and HTMX.
+          </p>
+          <div id="header-meta" class="meta-line">
+            <span class="mono">{{ health.total_records | fmt_int }} records in memory</span>
+            <span aria-hidden="true">·</span>
+            <span class="mono">{{ health.country_count }} countries</span>
+            <span aria-hidden="true">·</span>
+            <span class="mono">{{ health.year_range[0] }}–{{ health.year_range[1] }}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Source:
+              <a href="{{ health.source_url }}" target="_blank" rel="noreferrer">
+                botanyhelp/Remdata
+              </a>
+            </span>
+          </div>
+        </div>
+
+        <div class="workspace-split">
+          <!-- Left Parameter & Control Column -->
+          <aside class="panel control-rail" aria-label="Chart parameters">
+            <div>
+              <h2 style="font-size: 0.9rem; font-weight: 600;">Plot Parameters</h2>
+              <p class="control-hint" style="margin-top: 0.25rem;">
+                Updates stream directly from FastAPI via HTMX with zero client framework overhead.
+              </p>
+            </div>
+
+            <form
+              id="controls-form"
+              action="/"
+              method="get"
+              style="display: flex; flex-direction: column; gap: 1.25rem;"
+            >
+              <!-- Country Quick Filter & Dropdown -->
+              <div class="control-group">
+                <div class="control-header">
+                  <label for="country-select" class="control-label">Country</label>
+                  <span id="country-count-label" class="mono control-hint">
+                    {{ countries | length }} of {{ countries | length }}
+                  </span>
+                </div>
+
+                <input
+                  type="search"
+                  name="q"
+                  class="input-field"
+                  placeholder="Filter country list..."
+                  aria-label="Filter country list"
+                  hx-get="/partials/country-options"
+                  hx-trigger="input changed delay:150ms, search"
+                  hx-target="#country-select"
+                  hx-swap="innerHTML"
+                  hx-include="#country-select"
+                />
+
+                <div id="country-select-wrap">
+                  <select
+                    id="country-select"
+                    name="country"
+                    class="select-field select-field-lg"
+                    hx-get="/partials/dashboard?reset_hazard=true"
+                    hx-target="#dashboard-stage"
+                    hx-swap="innerHTML"
+                    hx-include="#controls-form, #sort-select"
+                    hx-indicator="#chart-loading"
+                  >
+                    {% for c in countries %}
+                    <option value="{{ c.name }}" {% if c.name == selected_country %}selected{% endif %}>
+                      {{ c.name }} ({{ c.total_killed | fmt_int }} killed)
+                    </option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div id="featured-countries" class="quick-row">
+                  {% for name in featured_countries %}
+                  <button
+                    type="button"
+                    class="quick-chip {% if name == selected_country %}is-active{% endif %}"
+                    hx-get="/partials/dashboard"
+                    hx-vals='{{ {"country": name, "reset_hazard": "true", "sync_country": "true"} | tojson }}'
+                    hx-include="#controls-form [name='scale'], #controls-form [name='chart_type'], #controls-form [name='show_trend'], #sort-select"
+                    hx-target="#dashboard-stage"
+                    hx-swap="innerHTML"
+                    hx-indicator="#chart-loading"
+                  >
+                    {{ name }}
+                  </button>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <hr class="section-divider" />
+
+              <!-- Y-Axis Scale Mode -->
+              <div class="control-group">
+                <span class="control-label">Y-Axis Scale</span>
+                <div class="segmented segmented-2" role="radiogroup" aria-label="Y-Axis scale">
+                  <div class="segmented-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="scale"
+                      id="scale-log10"
+                      value="log10"
+                      hx-get="/partials/dashboard"
+                      hx-include="#controls-form, #sort-select"
+                      hx-target="#dashboard-stage"
+                      hx-swap="innerHTML"
+                      hx-indicator="#chart-loading"
+                      {% if scale == 'log10' %}checked{% endif %}
+                    />
+                    <label for="scale-log10">log₁₀(Killed)</label>
+                  </div>
+                  <div class="segmented-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="scale"
+                      id="scale-linear"
+                      value="linear"
+                      hx-get="/partials/dashboard"
+                      hx-include="#controls-form, #sort-select"
+                      hx-target="#dashboard-stage"
+                      hx-swap="innerHTML"
+                      hx-indicator="#chart-loading"
+                      {% if scale == 'linear' %}checked{% endif %}
+                    />
+                    <label for="scale-linear">Linear Killed</label>
+                  </div>
+                </div>
+                <p class="control-hint">
+                  Use <span class="mono">log₁₀(Killed)</span> to compare multi-order fatality years alongside extreme events.
+                </p>
+              </div>
+
+              <!-- Plot Geometry -->
+              <div class="control-group">
+                <span class="control-label">Plot Geometry</span>
+                <div class="segmented segmented-3" role="radiogroup" aria-label="Plot geometry">
+                  <div class="segmented-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="chart_type"
+                      id="geom-bar"
+                      value="bar"
+                      hx-get="/partials/dashboard"
+                      hx-include="#controls-form, #sort-select"
+                      hx-target="#dashboard-stage"
+                      hx-swap="innerHTML"
+                      hx-indicator="#chart-loading"
+                      {% if chart_type == 'bar' %}checked{% endif %}
+                    />
+                    <label for="geom-bar">Bar</label>
+                  </div>
+                  <div class="segmented-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="chart_type"
+                      id="geom-lollipop"
+                      value="lollipop"
+                      hx-get="/partials/dashboard"
+                      hx-include="#controls-form, #sort-select"
+                      hx-target="#dashboard-stage"
+                      hx-swap="innerHTML"
+                      hx-indicator="#chart-loading"
+                      {% if chart_type == 'lollipop' %}checked{% endif %}
+                    />
+                    <label for="geom-lollipop">Lollipop</label>
+                  </div>
+                  <div class="segmented-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="chart_type"
+                      id="geom-line"
+                      value="line"
+                      hx-get="/partials/dashboard"
+                      hx-include="#controls-form, #sort-select"
+                      hx-target="#dashboard-stage"
+                      hx-swap="innerHTML"
+                      hx-indicator="#chart-loading"
+                      {% if chart_type == 'line' %}checked{% endif %}
+                    />
+                    <label for="geom-line">Line</label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Hazard Category Filter -->
+              {% include "partials/hazard_select.html" %}
+
+              <!-- 5-Year Rolling Mean Toggle -->
+              <label class="checkbox-row">
+                <div>
+                  <span class="control-label" style="display: block;">5-Year Rolling Mean</span>
+                  <span class="control-hint">Dashed trend line over fatal years</span>
+                </div>
+                <input type="hidden" name="show_trend" value="false" />
+                <input
+                  type="checkbox"
+                  name="show_trend"
+                  value="true"
+                  hx-get="/partials/dashboard"
+                  hx-include="#controls-form, #sort-select"
+                  hx-target="#dashboard-stage"
+                  hx-swap="innerHTML"
+                  hx-indicator="#chart-loading"
+                  {% if show_trend %}checked{% endif %}
+                />
+              </label>
+
+              <hr class="section-divider" />
+
+              <!-- In-Memory Dataset Provenance & Reload -->
+              <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                {% include "partials/provenance.html" %}
+                <button
+                  type="button"
+                  class="btn-secondary btn-full"
+                  hx-post="/partials/reload"
+                  hx-include="#controls-form, #sort-select"
+                  hx-target="#dashboard-stage"
+                  hx-swap="innerHTML"
+                  hx-indicator="#chart-loading"
+                >
+                  Reload Dataset from GitHub
+                </button>
+              </div>
+            </form>
+          </aside>
+
+          <!-- Main Dynamic HTMX Target -->
+          <div id="dashboard-stage" class="stage-column">
+            {% include "partials/dashboard.html" %}
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Remdat Atlas — FastAPI · Jinja2 · HTMX · Matplotlib · Seaborn · Pillow</span>
+        <div class="footer-links">
+          <a href="/docs" target="_blank" rel="noreferrer">FastAPI OpenAPI Docs</a>
+          <a href="{{ health.source_url }}" target="_blank" rel="noreferrer">
+            Source Dataset (Remdat.json)
+          </a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

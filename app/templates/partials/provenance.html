@@ -1,0 +1,14 @@
+<div id="provenance-meta" class="kv-list" {% if oob and sync_provenance %}hx-swap-oob="true"{% endif %}>
+  <div class="kv-row">
+    <span>In-Memory Records</span>
+    <span class="mono kv-val">{{ health.total_records | fmt_int }}</span>
+  </div>
+  <div class="kv-row">
+    <span>Temporal Coverage</span>
+    <span class="mono kv-val">{{ health.year_range[0] }}–{{ health.year_range[1] }}</span>
+  </div>
+  <div class="kv-row">
+    <span>Rendering Stack</span>
+    <span class="mono kv-val">Matplotlib · Seaborn · PIL</span>
+  </div>
+</div>

@@ -1,0 +1,10 @@
+{% for c in options %}
+<option value="{{ c.name }}" {% if c.name == selected_country %}selected{% endif %}>
+  {{ c.name }} ({{ c.total_killed | fmt_int }} killed)
+</option>
+{% endfor %}
+{% if oob %}
+<span id="country-count-label" class="mono control-hint" hx-swap-oob="true">
+  {{ filtered_count }} of {{ total_count }}
+</span>
+{% endif %}
