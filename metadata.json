@@ -1,0 +1,6 @@
+{
+  "name": "Remdat Atlas",
+  "description": "FastAPI and Matplotlib/Seaborn/Pillow web application visualizing annual disaster fatalities and log10(Killed) per country from Remdat.json, packaged for GCP Cloud Run.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
